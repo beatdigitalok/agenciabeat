@@ -1,4 +1,5 @@
 import {sendBloggerDraft} from './blogger-draft.mjs';
+import {createVeraBridge} from '../vera/bridge.mjs';
 // Consulta de feeds autorizados; no escribe ni publica.
 function rssURL(value,hosts){
  let u;try{u=new URL(value);}catch{throw new Error('URL RSS inválida');}
@@ -143,6 +144,12 @@ const worker={async scheduled(controller,env,ctx){if(env.ENVIRONMENT!=='preview'
  if(url.pathname==='/api/public/manual'&&request.method==='GET'){try{const rows=await db(env,'beat_manual_preview?sitio_id=eq.agenciabeat&estado=eq.publicado&deleted_at=is.null&select=id,titulo,bajada,contenido,categoria,imagen_url,imagen_tipo,created_at,updated_at&order=updated_at.desc&limit=100');return reply({rows},200,origin);}catch{return reply({error:'Noticias de preview no disponibles'},503,origin);}}
  if(!await authorized(request,env))return reply({error:'Autorización requerida'},401,origin);
  try{
+  if(url.pathname==='/api/vera/status'&&request.method==='GET'){
+   const vera=createVeraBridge({env});return reply(await vera.status(),200,origin);
+  }
+  if(url.pathname==='/api/vera/briefing'&&request.method==='POST'){
+   const vera=createVeraBridge({env});const result=await vera.briefing();return reply(result,result.ok?200:409,origin);
+  }
   if(url.pathname==='/api/blogger/send-draft'&&request.method==='POST'){
  if(env.PREVIEW_WRITES_ENABLED!=='true'||env.BLOGGER_DRAFT_WRITES_ENABLED!=='true'||!/^\d+$/.test(env.BLOGGER_BLOG_ID||'')||!/^\d+$/.test(env.BLOGGER_QA_BLOG_ID||'')||env.BLOGGER_QA_BLOG_ID===env.BLOGGER_BLOG_ID)return reply({error:'Envío QA no habilitado'},403,origin);
  const input=await request.json();
