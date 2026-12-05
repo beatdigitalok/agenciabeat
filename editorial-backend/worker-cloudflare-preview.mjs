@@ -1,5 +1,6 @@
 import {sendBloggerDraft} from './blogger-draft.mjs';
 import {createVeraBridge} from '../vera/bridge.mjs';
+import {planVera} from '../vera/planner.mjs';
 // Consulta de feeds autorizados; no escribe ni publica.
 function rssURL(value,hosts){
  let u;try{u=new URL(value);}catch{throw new Error('URL RSS inválida');}
@@ -146,6 +147,15 @@ const worker={async scheduled(controller,env,ctx){if(env.ENVIRONMENT!=='preview'
  try{
   if(url.pathname==='/api/vera/status'&&request.method==='GET'){
    const vera=createVeraBridge({env});return reply(await vera.status(),200,origin);
+  }
+  if(url.pathname==='/api/vera/chat'&&request.method==='POST'){
+   // Read-only planning: VERA can converse while stopped, but cannot execute tasks.
+   if(env.AI_PREVIEW_ENABLED!=='true'||!env.GROQ_API_KEY||!env.GROQ_TEXT_MODEL)return reply({error:'Groq QA no está configurado'},503,origin);
+   const input=await request.json();
+   if(!input||typeof input.message!=='string'||!input.message.trim()||input.message.length>2000)return reply({error:'Escribí un mensaje de hasta 2000 caracteres'},400,origin);
+   const vera=createVeraBridge({env});const state=await vera.status();
+   const plan=await planVera({message:input.message,allowedSkills:state.skills,env:{ENVIRONMENT:'preview',GROQ_API_KEY:env.GROQ_API_KEY,GROQ_MODEL:env.GROQ_TEXT_MODEL}});
+   return reply({reply:plan.reply,proposed_skill:plan.skill,executed:false,stopped:state.policy.stopped,notice:'VERA no ejecutó ninguna acción.'},200,origin);
   }
   if(url.pathname==='/api/vera/briefing'&&request.method==='POST'){
    const vera=createVeraBridge({env});const result=await vera.briefing();return reply(result,result.ok?200:409,origin);
