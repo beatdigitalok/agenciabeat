@@ -39,6 +39,25 @@ export function createVeraBridge({env,fetcher=fetch}) {
  const runner=createVera({skills,readPolicy:memory.readPolicy,record:memory.record});
  return Object.freeze({
   async status(){return {agent:'VERA',policy:await memory.readPolicy(),skills:Object.keys(skills)};},
-  async briefing(){return runner.execute('resumen_editorial',{}, {automatic:false});}
+  async briefing(){return runner.execute('resumen_editorial',{}, {automatic:false});},
+  // Authenticated chat may read aggregate QA context while skills remain stopped.
+  // No drafts, names, article bodies, secrets or editorial writes leave the server.
+  async chatContext(){
+   const [news,feeds]=await Promise.all([
+    read('beat_manual_preview?sitio_id=eq.agenciabeat&deleted_at=is.null&select=estado&limit=101'),
+    read('beat_rss_sources_preview?sitio_id=eq.agenciabeat&select=active&limit=101')
+   ]);
+   if(!Array.isArray(news)||!Array.isArray(feeds))throw Error('Contexto QA inválido');
+   const limitedNews=news.slice(0,100),limitedFeeds=feeds.slice(0,100);
+   return Object.freeze({
+    environment:'preview',source:'Supabase QA',read_only:true,
+    news_sampled:limitedNews.length,news_partial:news.length>100,
+    drafts:limitedNews.filter(x=>x.estado==='borrador').length,
+    in_review:limitedNews.filter(x=>x.estado==='revision').length,
+    published_qa:limitedNews.filter(x=>x.estado==='publicado').length,
+    feeds_sampled:limitedFeeds.length,feeds_partial:feeds.length>100,
+    feeds_active:limitedFeeds.filter(x=>x.active===true).length
+   });
+  }
  });
 }
