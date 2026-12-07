@@ -75,6 +75,46 @@ views.vera.append(veraPanel);
 const veraChat=document.createElement('section');veraChat.className='card';
 veraChat.innerHTML='<h2>Conversar con VERA</h2><p class="muted">Esta conversación propone tareas pero no las ejecuta. VERA no publica ni modifica noticias desde este chat.</p><div id="veraChatHistory" class="vera-chat-history" role="log" aria-live="polite"></div><form id="veraChatForm"><label for="veraChatMessage">Tu mensaje</label><textarea id="veraChatMessage" maxlength="2000" rows="3" placeholder="Por ejemplo: ¿Qué podés hacer por mis noticias?"></textarea><button class="primary" type="submit" id="veraChatSend">Enviar a VERA</button></form><p id="veraChatNotice" class="muted" role="status">Chat de prueba · Requiere conexión a Groq en el Worker.</p>';
 views.vera.append(veraChat);
+const veraDraft=document.createElement('section');
+veraDraft.className='card';
+veraDraft.innerHTML='<h2>Preparar un borrador</h2><p class="muted">Pegá el material original. Revisá la propuesta y copiala al editor cuando esté lista. Acá no se guarda ni se publica nada.</p><form id="veraDraftForm"><label for="veraDraftSource">Fuente (medio, documento o enlace)</label><input id="veraDraftSource" maxlength="1000" required><label for="veraDraftMaterial">Material de la fuente</label><textarea id="veraDraftMaterial" rows="6" minlength="40" maxlength="30000" required></textarea><button id="veraDraftGenerate" type="submit">Preparar borrador</button><p id="veraDraftNotice" role="status" aria-live="polite"></p><section id="veraDraftResult" hidden><p id="veraDraftProvenance"></p><details><summary>Ver el material usado</summary><p id="veraDraftEvidence" style="white-space:pre-wrap"></p></details><label for="veraDraftTitle">Título</label><input id="veraDraftTitle" maxlength="1000"><label for="veraDraftLead">Bajada</label><textarea id="veraDraftLead" rows="2" maxlength="3000"></textarea><label for="veraDraftBody">Texto</label><textarea id="veraDraftBody" rows="10" maxlength="500000"></textarea><p id="veraDraftChecks"></p><label><input type="checkbox" id="veraDraftReplace"> Reemplazar este borrador al generar otro</label><button type="button" id="veraDraftCopy">Copiar para revisar</button></section></form>';
+views.vera.prepend(veraDraft);
+const veraDraftFields=['veraDraftTitle','veraDraftLead','veraDraftBody'].map(by);
+let veraDraftSnapshot=null,veraDraftPending=false,veraDraftRevision=0;
+for(const field of veraDraftFields)field.addEventListener('input',()=>veraDraftRevision++);
+by('veraDraftForm').addEventListener('submit',async event=>{
+ event.preventDefault();
+ if(veraDraftPending)return;
+ const notice=by('veraDraftNotice'),button=by('veraDraftGenerate'),replace=by('veraDraftReplace');
+ const token=by('token').value.trim(),source=by('veraDraftSource').value.trim(),material=by('veraDraftMaterial').value.trim();
+ if(!token){notice.textContent='Ingresá primero el código de acceso editorial.';return;}
+ if(!source||source.length>1000||material.length<40||material.length>30000){notice.textContent='Indicá la fuente y pegá entre 40 y 30.000 caracteres de material.';return;}
+ if(veraDraftSnapshot&&!replace.checked){notice.textContent='Para generar otro borrador, marcá «Reemplazar este borrador».';return;}
+ const revision=veraDraftRevision;
+ veraDraftPending=true;button.disabled=true;notice.textContent='Preparando un borrador con tu material…';
+ try{
+  const res=await fetch('https://beat-editorial-preview.beatdigitalok-bac.workers.dev/api/manual/generate',{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({material,provider:'groq'}),signal:AbortSignal.timeout(50000)});
+  const state=await res.json(),draft=state?.draft;
+  if(!res.ok||state.saved!==false||state.requires_review!==true||!draft||typeof draft.titulo!=='string'||!draft.titulo.trim()||draft.titulo.length>1000||typeof draft.bajada!=='string'||draft.bajada.length>3000||typeof draft.contenido!=='string'||!draft.contenido.trim()||draft.contenido.length>500000||!Array.isArray(draft.pendientes)||draft.pendientes.length>30||draft.pendientes.some(item=>typeof item!=='string'||item.length>2000))throw Error('generate_failed');
+  if(revision!==veraDraftRevision){notice.textContent='Editaste el borrador durante la consulta. Conservé tus cambios.';return;}
+  veraDraftFields[0].value=draft.titulo;veraDraftFields[1].value=draft.bajada;veraDraftFields[2].value=draft.contenido;
+  veraDraftSnapshot=Object.freeze({source,material,checks:draft.pendientes.join(' · ')});
+  by('veraDraftProvenance').textContent='Fuente declarada: '+source+' (no verificada por VERA)';
+  by('veraDraftEvidence').textContent=material;
+  by('veraDraftChecks').textContent=veraDraftSnapshot.checks?'Pendientes de revisión: '+veraDraftSnapshot.checks:'El modelo no indicó pendientes. Revisá los datos igual.';
+  by('veraDraftResult').hidden=false;replace.checked=false;
+  notice.textContent='Propuesta lista para editar. No se guardó ni publicó.';
+ }catch{notice.textContent='No pude preparar el borrador. No se modificó lo que ya tenías.';}
+ finally{veraDraftPending=false;button.disabled=false;}
+});
+by('veraDraftCopy').addEventListener('click',async()=>{
+ if(!veraDraftSnapshot)return;
+ const notice=by('veraDraftNotice');
+ const text=[...veraDraftFields.map(field=>field.value),'Fuente declarada (no verificada): '+veraDraftSnapshot.source,...(veraDraftSnapshot.checks?['Pendientes: '+veraDraftSnapshot.checks]:[])].join('\n\n');
+ try{await navigator.clipboard.writeText(text);notice.textContent='Borrador copiado con su fuente. No se guardó ni publicó.';}
+ catch{notice.textContent='No pude copiarlo. Podés seleccionar y copiar los campos a mano.';}
+});
+
 let veraChatBusy=false;
 const veraChatHistory=by('veraChatHistory');
 function veraChatLine(who,message){
