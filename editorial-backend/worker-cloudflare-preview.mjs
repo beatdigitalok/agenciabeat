@@ -154,7 +154,9 @@ const worker={async scheduled(controller,env,ctx){if(env.ENVIRONMENT!=='preview'
    const input=await request.json();
    if(!input||typeof input.message!=='string'||!input.message.trim()||input.message.length>2000)return reply({error:'Escribí un mensaje de hasta 2000 caracteres'},400,origin);
    const vera=createVeraBridge({env});const state=await vera.status();
-   const plan=await planVera({message:input.message,allowedSkills:state.skills,env:{ENVIRONMENT:'preview',GROQ_API_KEY:env.GROQ_API_KEY,GROQ_MODEL:env.GROQ_TEXT_MODEL}});
+   // Authenticated, read-only QA aggregates; never executes the blocked editorial skill.
+   const editorialContext=await vera.chatContext();
+   const plan=await planVera({message:input.message,allowedSkills:state.skills,editorialContext,env:{ENVIRONMENT:'preview',GROQ_API_KEY:env.GROQ_API_KEY,GROQ_MODEL:env.GROQ_TEXT_MODEL}});
    return reply({reply:plan.reply,proposed_skill:plan.skill,executed:false,stopped:state.policy.stopped,notice:'VERA no ejecutó ninguna acción.'},200,origin);
   }
   if(url.pathname==='/api/vera/briefing'&&request.method==='POST'){
