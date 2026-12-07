@@ -58,3 +58,16 @@ test('prevent simultaneous work within the same coordinator instance',async()=>{
  assert.equal(second.reason,'busy');release();assert.equal((await first).ok,true);
  assert.deepEqual(audit.map(x=>x.state),['started','confirmed']);
 });
+
+test('VERA planner discloses lack of live editorial context to Groq', async()=>{
+ let instruction='';
+ const fetcher=async (_url,options)=>{
+  const body=JSON.parse(options.body);
+  instruction=body.messages.find(m=>m.role==='system').content;
+  return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify({reply:'No consulté los datos de Agencia Beat. Puedo proponer un resumen editorial.',skill:'resumen_editorial'})}}]})};
+ };
+ const result=await planVera({message:'¿Cómo está funcionando Agencia Beat?',allowedSkills:['resumen_editorial'],env:{ENVIRONMENT:'preview',GROQ_API_KEY:'fake',GROQ_MODEL:'test'},fetcher});
+ assert.match(instruction,/NO recibe el estado en vivo/);
+ assert.match(instruction,/sin evidencias/);
+ assert.equal(result.requiresExecutionCheck,true);
+});
