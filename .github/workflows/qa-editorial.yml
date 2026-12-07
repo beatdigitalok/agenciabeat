@@ -40,20 +40,23 @@ jobs:
           node --check editorial-backend/rss-diagnostics.test.mjs
           node --check editorial-backend/worker-cloudflare-preview.mjs
           node --check editorial-backend/vera-integration.test.mjs
+          node --check editorial-backend/worker-vera-qa.mjs
+          node --check editorial-backend/vera-no-cron.test.mjs
           node --check vera/core.mjs
           node --check vera/planner.mjs
           node --check vera/bridge.mjs
           node --check vera/memory.mjs
       - name: Pruebas de reglas editoriales y acceso
-        run: node --test editorial-backend/test.mjs editorial-backend/editorial-safety.test.mjs editorial-backend/access-safety.test.mjs editorial-backend/cms-lifecycle.test.mjs editorial-backend/rss-diagnostics.test.mjs editorial-backend/vera-integration.test.mjs
+        run: node --test editorial-backend/test.mjs editorial-backend/editorial-safety.test.mjs editorial-backend/access-safety.test.mjs editorial-backend/cms-lifecycle.test.mjs editorial-backend/rss-diagnostics.test.mjs editorial-backend/vera-integration.test.mjs editorial-backend/vera-no-cron.test.mjs
       - name: Compilar bundle Worker QA sin desplegar
         run: |
           npm exec --yes --package=esbuild@0.25.12 -- esbuild editorial-backend/worker.mjs --bundle --format=esm --platform=browser --target=es2022 --outfile=worker-qa-bundle.mjs
           node --check worker-qa-bundle.mjs
           test -s worker-qa-bundle.mjs
           sha256sum worker-qa-bundle.mjs > worker-qa-bundle.sha256
-          npm exec --yes --package=esbuild@0.25.12 -- esbuild editorial-backend/worker-cloudflare-preview.mjs --bundle --format=esm --platform=browser --target=es2022 --outfile=worker-preview-vera-bundle.mjs
+          npm exec --yes --package=esbuild@0.25.12 -- esbuild editorial-backend/worker-vera-qa.mjs --bundle --format=esm --platform=browser --target=es2022 --outfile=worker-preview-vera-bundle.mjs
           node --check worker-preview-vera-bundle.mjs
+          grep -q 'async scheduled()' worker-preview-vera-bundle.mjs
           test -s worker-preview-vera-bundle.mjs
           sha256sum worker-preview-vera-bundle.mjs > worker-preview-vera-bundle.sha256
           node --input-type=module -e "import fs from 'node:fs'; const h=fs.readFileSync('redactar-preview.html','utf8'); const scripts=[...h.matchAll(/<script>([\\s\\S]*?)<\\/script>/g)]; if(scripts.length!==1)throw Error('Inline scripts unexpected'); new Function(scripts[0][1]); if(!h.includes('id=\\\"veraChatForm\\\"'))throw Error('VERA chat missing')"
