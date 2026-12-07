@@ -67,7 +67,28 @@ test('VERA planner discloses lack of live editorial context to Groq', async()=>{
   return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify({reply:'No consulté los datos de Agencia Beat. Puedo proponer un resumen editorial.',skill:'resumen_editorial'})}}]})};
  };
  const result=await planVera({message:'¿Cómo está funcionando Agencia Beat?',allowedSkills:['resumen_editorial'],env:{ENVIRONMENT:'preview',GROQ_API_KEY:'fake',GROQ_MODEL:'test'},fetcher});
- assert.match(instruction,/NO recibe el estado en vivo/);
+ assert.match(instruction,/muestra de hasta 100/);
  assert.match(instruction,/sin evidencias/);
  assert.equal(result.requiresExecutionCheck,true);
+});
+
+test('VERA reads bounded QA aggregates for conversation without enabling skills',async()=>{
+ const {bridge,events,queries}=mockedBridge(true);
+ const context=await bridge.chatContext();
+ assert.equal(context.source,'Supabase QA');assert.equal(context.read_only,true);
+ assert.equal(context.drafts,1);assert.equal(context.in_review,1);
+ assert.equal(context.feeds_active,1);assert.equal(context.news_partial,false);
+ assert.equal(events.length,0);
+ assert.equal(queries.filter(x=>x.includes('beat_manual_preview')).length,1);
+ assert.equal((await bridge.briefing()).reason,'blocked');
+});
+test('Groq receives verified aggregate context without article details',async()=>{
+ const {bridge}=mockedBridge(true),context=await bridge.chatContext();let payload;
+ const fetcher=async(_url,options)=>{payload=JSON.parse(options.body);return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify({reply:'En QA hay un borrador en la muestra consultada.',skill:null})}}]})}};
+ const plan=await planVera({message:'¿Cómo está Agencia Beat?',allowedSkills:['resumen_editorial'],editorialContext:context,env:{ENVIRONMENT:'preview',GROQ_API_KEY:'fake',GROQ_MODEL:'test'},fetcher});
+ assert.equal(plan.skill,null);
+ const facts=payload.messages.find(m=>m.content.startsWith('Contexto agregado QA'));
+ assert.ok(facts);assert.match(facts.content,/"drafts":1/);
+ assert.doesNotMatch(facts.content,/Noticia de prueba|Nota a revisar/);
+ await assert.rejects(()=>planVera({message:'Estado',allowedSkills:[],editorialContext:{...context,environment:'production'},env:{ENVIRONMENT:'preview',GROQ_API_KEY:'fake',GROQ_MODEL:'test'},fetcher}));
 });
