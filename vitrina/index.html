@@ -1,0 +1,67 @@
+<!DOCTYPE html><html lang="es-AR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vitrina Beat · Demostración privada</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f2ef;color:#211635;font:16px system-ui,sans-serif}header{background:#271a43;color:white;padding:30px max(5%,calc((100vw - 1050px)/2))}header strong{color:#e0fb83}h1{font-size:clamp(2rem,7vw,4rem);margin:8px 0}main{max-width:1100px;margin:auto;padding:24px}section,article,aside{padding:20px;background:white;border:1px solid #ded9e5;border-radius:16px;margin-bottom:18px}button,a{font:inherit}button{color:white;background:#573da2;border:0;border-radius:9px;padding:9px 14px;margin:4px 4px 4px 0;cursor:pointer}button.alt{background:#ede6fc;color:#3d286c}button:disabled{opacity:.5;cursor:not-allowed}:focus-visible{outline:3px solid #9181ff;outline-offset:2px}label{display:block;margin:8px 0}input,select{width:100%;font:inherit;padding:8px;display:block;margin:4px 0 10px;border-radius:7px;border:1px solid #817a8c}small{color:#574e66}.wrap,.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr))}.strip{background:#e8e1f7}.tags{font-size:.8rem;color:#3d286c;background:#ede6fc;border-radius:12px;padding:4px 8px;display:inline-block}.pic{background:linear-gradient(138deg,#e4d8fa,#eff6d5);text-align:center;font-size:3rem;padding:15px;border-radius:11px}h2,h3{margin-top:0}#bubble{position:fixed;bottom:12px;right:12px}output{white-space:pre-wrap;overflow-wrap:anywhere;display:block}hr{border:0;border-top:1px solid #e7e0f0}
+</style>
+<header><strong>AGENCIA BEAT / ESPACIO COMERCIAL</strong><h1>Vitrina Beat</h1><p>Una vidriera para descubrir negocios y preguntarles directamente.</p><b>Demo privada · comercios inventados, sin pagos ni mensajes reales</b></header>
+<main><aside class="strip"><b>Franja de clasificados · vista previa en Agencia Beat</b><p id="rotation" aria-live="polite"></p><button id="rotate" class="alt">Simular siguiente turno</button> <a href="#vitrina">Ver la vitrina</a></aside>
+<div class="wrap"><section><h2>Gratis</h2><p>Hasta 3 ofertas editables. Cada una tiene su botón de WhatsApp con el nombre del artículo.</p><button class="alt" id="free">Volver al plan gratis</button></section><section><h2>Vidriera · $3.500 ARS/mes</h2><p>Hasta 12 ofertas en una grilla, aparición rotativa en Agencia Beat y métricas de visitas y clics. Guía flotante opcional.</p><button id="paid">Simular activar Vidriera</button><button class="alt" id="cancel">Simular cancelar</button></section></div>
+<section><h2>Guía rápida</h2><p>El comercio edita su catálogo; la gente pregunta por cada producto. El comprador y el comercio acuerdan el pago y la entrega a solas. Vitrina Beat no procesa esas ventas ni cobra comisión.</p><label><input style="width:auto;display:inline" type="checkbox" id="floating"> Mostrar también esta guía como botón flotante (solo Vidriera)</label><p id="state" role="status"></p></section>
+<section><h2>Dirección de tu tienda</h2><p>El correo de la cuenta es privado y no forma parte de la dirección pública.</p>
+<form id="shopSettings"><label>Correo privado de prueba<input type="email" value="comercio@example.test" required></label><label>Nombre de usuario público<input id="shopHandle" maxlength="80" value="El Ruso Tienda" required></label><button>Guardar dirección de prueba</button></form>
+<p id="shopUrl" role="status"></p><button id="viewShop" class="alt">Ver mi tienda pública simulada</button><button id="shareShop" class="alt">Compartir tienda</button><output id="shopInfo" aria-live="polite"></output></section>
+<section><h2>Editar las ofertas</h2><form id="editor"><label>Oferta<select id="slot"></select></label><label>Nombre<input id="title" maxlength="70" required></label><label>Precio de referencia<input id="price" maxlength="30" required></label><label>WhatsApp de ejemplo<select id="contact"><option value="principal">Línea ficticia principal</option><option value="alternativa">Línea ficticia alternativa</option></select></label><button>Guardar oferta de prueba</button></form></section>
+<section id="vitrina"><p class="tags">ESPACIO COMERCIAL · FICHA FICTICIA</p><h2 id="publicTitle">El Ruso Tienda</h2><label>Buscar productos<input id="findProduct" type="search" placeholder="Ej.: taza"></label><p id="resultCount" aria-live="polite"></p><section id="detail" hidden><h3 id="detailTitle"></h3><p id="detailPrice"></p><button id="detailWhatsApp">Consultar por WhatsApp</button><button id="shareProduct" class="alt">Compartir producto</button><button id="closeDetail" class="alt">Cerrar detalle</button></section><div class="grid" id="cards"></div><p><b>Previsualización del mensaje</b></p><output id="preview" aria-live="polite">Seleccioná «Consultar por WhatsApp». No se abrirá ninguna app.</output></section>
+<section><h2>Métricas de prueba</h2><p id="metrics" aria-live="polite"></p><button id="visit" class="alt">Simular visita</button></section><button id="bubble" hidden aria-label="Abrir la guía">? Guía</button></main>
+<script>
+const $=x=>document.getElementById(x);
+let paid=false,rot=0,visits=0,clicks=0,shopSlug='el-ruso-tienda',shopName='El Ruso Tienda',detailItem=null;
+const cleanText=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const slugify=s=>cleanText(s).trim().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+const reserved=new Set(['admin','api','ayuda','cuenta','ingresar','login','tienda','vitrina','clasificados','contacto','www','robots-txt','favicon-ico','.well-known','well-known']);
+const occupied=new Set(['casa-patio','estudio-delta']);
+const demoUrl=()=>`https://vitrina.example.test/${shopSlug}`;
+function share(url,title){$('shopInfo').textContent=`Enlace de ejemplo (no público): ${url}`;if(navigator.share && navigator.canShare?.({url,title}))navigator.share({url,title}).catch(()=>{});else if(navigator.clipboard?.writeText)navigator.clipboard.writeText(url).then(()=>{$('shopInfo').textContent+=' · Copiado.';}).catch(()=>{}); }
+function shopHeader(){ $('publicTitle').textContent=shopName; $('shopUrl').textContent='Dirección simulada: '+demoUrl(); }
+function contactItem(item){clicks++;counter();$('preview').textContent=`A: Línea ficticia ${item.contact}. Mensaje: Hola, vi «${item.title}» en Vitrina Beat. ¿Está disponible? (No enviado.)`;}
+function showDetails(item,index){detailItem={item,index};$('detailTitle').textContent=item.title;$('detailPrice').textContent=item.price;$('detail').hidden=false;$('detailWhatsApp').focus();}
+const make=(title,price,icon)=>({title,price,icon,contact:'principal'});
+const items=[make('Taza de cerámica','$8.500','☕'),make('Cuaderno artesanal','$12.000','📓'),make('Bolsa reutilizable','$9.600','👜'),make('Maceta ovalada','$10.400','🪴'),make('Lámpara de mesa','$28.000','💡'),make('Mate de madera','$16.000','🧉')];
+const count=()=>paid?12:3;const lineup=()=>paid?['Casa Patio · aparición rotativa del plan Vidriera','Comercio de muestra B · otro turno']:['Vitrina Beat · conocé a los comercios'];
+const counter=()=>{$('metrics').textContent=paid?`${visits} visitas simuladas · ${clicks} clics simulados en consultas. No equivalen a ventas.`:'Métricas disponibles en Vidriera.';};
+const rotate=()=>{$('rotation').textContent=lineup()[rot%lineup().length];};
+function fill(){const item=items[Number($('slot').value)];$('title').value=item?.title||'';$('price').value=item?.price||'';$('contact').value=item?.contact||'principal';}
+function render(){
+ $('state').textContent=paid?'Plan activo: Vidriera. Hasta 12 ofertas.':'Plan activo: Gratis. Se muestran tus primeras 3 ofertas.';
+ $('floating').disabled=!paid;$('bubble').hidden=!paid||!$('floating').checked;$('cancel').disabled=!paid;$('paid').disabled=paid;
+ const selected=Number($('slot').value)||0;$('slot').replaceChildren(...Array.from({length:count()},(_,i)=>new Option(`Oferta ${i+1}`,String(i))));$('slot').value=String(Math.min(selected,count()-1));fill();
+ shopHeader();
+ $('cards').replaceChildren();
+ const query=cleanText($('findProduct').value.trim());
+ let matches=0;
+ items.slice(0,count()).forEach((item,index)=>{if(!item||!cleanText(item.title).includes(query))return;matches++;const article=document.createElement('article'),pic=document.createElement('div'),title=document.createElement('h3'),price=document.createElement('p'),button=document.createElement('button'),more=document.createElement('button');
+ pic.className='pic';pic.textContent=item.icon;pic.setAttribute('aria-hidden','true');title.textContent=item.title;price.textContent=item.price;button.textContent='Consultar por WhatsApp';button.onclick=()=>contactItem(item);more.textContent='Ver detalle';more.className='alt';more.onclick=()=>showDetails(item,index);article.append(pic,title,price,button,more);$('cards').append(article);});
+ $('resultCount').textContent=matches===0?'No hay productos que coincidan.':`Productos: ${matches}`;
+ rotate();counter();
+}
+function plan(next){$('detail').hidden=true;detailItem=null;paid=next;rot=0;if(!next)$('floating').checked=false;render();}
+$('paid').onclick=()=>plan(true);$('free').onclick=$('cancel').onclick=()=>plan(false);
+$('rotate').onclick=()=>{rot++;rotate();};$('visit').onclick=()=>{visits++;counter();};
+$('floating').onchange=()=>{$('bubble').hidden=!paid||!$('floating').checked;};
+$('bubble').onclick=()=>{$('floating').scrollIntoView({block:'center'});$('floating').focus();};
+$('slot').onchange=fill;
+$('findProduct').oninput=()=>{$('detail').hidden=true;detailItem=null;render();};
+$('shopSettings').onsubmit=e=>{e.preventDefault();const name=$('shopHandle').value.trim(),next=slugify(name);const info=$('shopInfo');
+ if(next.length<3||next.length>48){info.textContent='Usá entre 3 y 48 caracteres para la dirección normalizada.';return;}
+ if(reserved.has(next)){info.textContent='Ese nombre está reservado. Elegí otro.';return;}
+ if(occupied.has(next)){info.textContent='Esa dirección ya está usada en la demo.';return;}
+ shopSlug=next;shopName=name;shopHeader();info.textContent='Dirección guardada solo en esta demo.';
+};
+$('viewShop').onclick=()=>{$('vitrina').scrollIntoView({block:'start'});$('findProduct').focus();};
+$('shareShop').onclick=()=>share(demoUrl(),shopName);
+$('detailWhatsApp').onclick=()=>{if(detailItem)contactItem(detailItem.item);};
+$('shareProduct').onclick=()=>{if(detailItem)share(demoUrl()+'/producto-'+(detailItem.index+1),detailItem.item.title);};
+$('closeDetail').onclick=()=>{$('detail').hidden=true;detailItem=null;$('findProduct').focus();};
+
+$('editor').onsubmit=e=>{e.preventDefault();const slot=Number($('slot').value), title=$('title').value.trim(), price=$('price').value.trim();if(slot<0||slot>=count()||!title||!price)return;items[slot]={...make(title,price,items[slot]?.icon||'◇'),contact:$('contact').value};$('detail').hidden=true;detailItem=null;render();$('state').textContent+=' Oferta guardada en esta demo.';};
+render();
+</script></html>
