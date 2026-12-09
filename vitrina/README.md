@@ -1,0 +1,5 @@
+# Vitrina Beat: demo de tienda y dirección pública
+
+Descargar `index.html` y abrir en un navegador. Todos los datos y dominios `.test` son ficticios. La dirección pública ilustrada es `/el-ruso-tienda`. El correo de acceso y el nombre visible son campos separados del identificador público. El modo de prueba permite simular reglas de formato, nombres reservados y colisiones, ver la grilla, buscar productos y abrir su detalle. Nada conecta con WhatsApp, pagos o cuentas reales.
+
+Producción necesitará un servicio separado que sirva `/{nombre}` y reserve cada nombre de forma atómica con un índice único, sin publicar correos. Las ediciones se autorizan por una identidad de cuenta estable, no por conocer la dirección pública. Si el nombre cambia, reservar el viejo y redirigirlo para no romper enlaces ni suplantar a la tienda. Usar datos, almacenamiento y facturación aislados del diario. GitHub se usa como repositorio del código, no como hosting comercial. No comprar un dominio ni activar cobros para esta prueba.
